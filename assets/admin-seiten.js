@@ -129,7 +129,14 @@
     var zeilen = D.artist[key] || [];
 
     el.innerHTML = zeilen.map(function (z, i) {
-      return '<div class="seiten-zeile">' + spalten.map(function (sp) {
+      return '<div class="seiten-zeile">' +
+        '<button type="button" class="seiten-griff" data-i="' + i + '"' +
+        ' aria-label="순서 바꾸기 — 끌거나 위·아래 화살표 키" title="끌어서 순서 바꾸기">' +
+        '<svg viewBox="0 0 10 16" width="10" height="16" aria-hidden="true">' +
+        '<circle cx="2" cy="3" r="1.3"/><circle cx="8" cy="3" r="1.3"/>' +
+        '<circle cx="2" cy="8" r="1.3"/><circle cx="8" cy="8" r="1.3"/>' +
+        '<circle cx="2" cy="13" r="1.3"/><circle cx="8" cy="13" r="1.3"/></svg></button>' +
+        spalten.map(function (sp) {
         var k = mitSprache(sp.key);
         var v = z[k] === undefined || z[k] === null ? '' : String(z[k]);
         return '<label><span>' + sp.label + '</span><input type="' +
@@ -144,6 +151,70 @@
         var k = inp.getAttribute('data-k');
         z[k] = inp.type === 'number' ? (inp.value === '' ? '' : Number(inp.value)) : inp.value;
         stand();
+      });
+    });
+    // Die Seite zeigt die Eintraege in genau dieser Reihenfolge - ein neuer
+    // landet unten und muss sich nach oben ziehen lassen.
+    function verschiebe(von, nach) {
+      var alle = D.artist[key];
+      if (nach < 0 || nach >= alle.length || nach === von) return false;
+      alle.splice(nach, 0, alle.splice(von, 1)[0]);
+      zeichneListe(el); stand();
+      return true;
+    }
+    function mitte(z) {
+      var r = z.getBoundingClientRect();
+      return r.top + r.height / 2;
+    }
+    function istZeile(x) { return x && x.classList.contains('seiten-zeile'); }
+
+    el.querySelectorAll('.seiten-griff').forEach(function (g) {
+      var zeile = g.parentNode;
+      var von = +g.getAttribute('data-i');
+
+      // Ohne Maus: Griff anwaehlen, Pfeiltasten schieben.
+      g.addEventListener('keydown', function (ev) {
+        var um = ev.key === 'ArrowUp' ? -1 : ev.key === 'ArrowDown' ? 1 : 0;
+        if (!um) return;
+        ev.preventDefault();
+        if (verschiebe(von, von + um)) {
+          el.querySelector('.seiten-griff[data-i="' + (von + um) + '"]').focus();
+        }
+      });
+
+      g.addEventListener('pointerdown', function (ev) {
+        if (ev.button) return;
+        ev.preventDefault();
+        g.focus();
+        try { g.setPointerCapture(ev.pointerId); } catch (x) {}
+        zeile.setAttribute('data-zieht', '1');
+
+        // Die gezogene Zeile bleibt im Dokument stehen; es sind die Nachbarn,
+        // die an ihr vorbeiwandern. So verliert der Griff den Zeiger nicht.
+        function bewegt(e) {
+          for (var n = 0; n < 200; n++) {
+            var davor = zeile.previousElementSibling;
+            var danach = zeile.nextElementSibling;
+            if (istZeile(davor) && e.clientY < mitte(davor)) {
+              el.insertBefore(davor, zeile.nextSibling);
+            } else if (istZeile(danach) && e.clientY > mitte(danach)) {
+              el.insertBefore(danach, zeile);
+            } else break;
+          }
+        }
+        function los(e) {
+          if (e && e.type === 'pointerup') bewegt(e);
+          g.removeEventListener('pointermove', bewegt);
+          g.removeEventListener('pointerup', los);
+          g.removeEventListener('pointercancel', los);
+          zeile.removeAttribute('data-zieht');
+          var nach = Array.prototype.indexOf.call(el.querySelectorAll('.seiten-zeile'), zeile);
+          if (!verschiebe(von, nach)) return;
+          el.querySelector('.seiten-griff[data-i="' + nach + '"]').focus();
+        }
+        g.addEventListener('pointermove', bewegt);
+        g.addEventListener('pointerup', los);
+        g.addEventListener('pointercancel', los);
       });
     });
     el.querySelectorAll('.seiten-weg').forEach(function (b) {
